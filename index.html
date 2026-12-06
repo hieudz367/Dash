@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Script Dashboard</title>
+<style>
+  :root { --bg:#0f1115; --card:#181b22; --line:#262a33; --text:#e8eaf0; --mute:#8b92a1; --ok:#22c55e; --off:#6b7280; --acc:#6ea8ff; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background:var(--bg); color:var(--text); }
+  .wrap { max-width: 960px; margin: 0 auto; padding: 20px 14px 40px; }
+  h1 { font-size: 20px; margin: 0; }
+  .top { display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:16px; flex-wrap:wrap; }
+  .pill { background:var(--card); border:1px solid var(--line); border-radius:999px; padding:6px 12px; font-size:13px; color:var(--mute); }
+  .pill b { color:var(--ok); }
+  button { background:var(--acc); color:#0b1220; border:0; border-radius:10px; padding:10px 14px; font-weight:600; cursor:pointer; }
+  button.ghost { background:transparent; color:var(--mute); border:1px solid var(--line); padding:6px 12px; }
+  input { width:100%; padding:11px 12px; margin-bottom:10px; border-radius:10px; border:1px solid var(--line); background:var(--card); color:var(--text); font-size:15px; }
+  #login { max-width:340px; margin: 60px auto; }
+  #login h1 { margin-bottom:14px; }
+  #msg { color:#f87171; font-size:13px; min-height:18px; margin-top:8px; }
+  .tablebox { background:var(--card); border:1px solid var(--line); border-radius:14px; overflow-x:auto; }
+  table { width:100%; border-collapse:collapse; min-width:560px; }
+  th, td { text-align:left; padding:11px 14px; font-size:14px; border-bottom:1px solid var(--line); white-space:nowrap; }
+  th { color:var(--mute); font-weight:500; font-size:12px; text-transform:uppercase; letter-spacing:.04em; }
+  tr:last-child td { border-bottom:0; }
+  .dot { display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:7px; background:var(--off); }
+  .on .dot { background:var(--ok); box-shadow:0 0 8px var(--ok); }
+  .job { font-family: ui-monospace, Menlo, Consolas, monospace; font-size:12px; color:var(--acc); cursor:pointer; max-width:200px; overflow:hidden; text-overflow:ellipsis; display:inline-block; vertical-align:bottom; }
+  .empty { padding:30px; text-align:center; color:var(--mute); }
+  .hidden { display:none; }
+</style>
+</head>
+<body>
+
+<div id="login">
+  <h1>Đăng nhập</h1>
+  <input id="email" type="email" placeholder="Email" autocomplete="username">
+  <input id="pass" type="password" placeholder="Mật khẩu" autocomplete="current-password">
+  <button id="btnLogin">Đăng nhập</button>
+  <div id="msg"></div>
+</div>
+
+<div id="app" class="wrap hidden">
+  <div class="top">
+    <h1>Script Dashboard</h1>
+    <div style="display:flex; gap:8px; align-items:center;">
+      <span class="pill">Online: <b id="onlineCount">0</b> / <span id="totalCount">0</span></span>
+      <button class="ghost" id="btnLogout">Đăng xuất</button>
+    </div>
+  </div>
+  <div class="tablebox">
+    <table>
+      <thead><tr><th>Username</th><th>Sea</th><th>JobId</th><th>Thời gian dùng</th><th>Trạng thái</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+    <div id="empty" class="empty hidden">Chưa có ai dùng script.</div>
+  </div>
+</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { getDatabase, ref, onValue } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+
+// ===== DÁN firebaseConfig CỦA BẠN VÀO ĐÂY (Firebase Console > Project settings > Your apps > Web) =====
+const firebaseConfig = {
+  apiKey: "AIzaSyCImWKgcu-Q2lm-1weUuUJBvDwfE7EbX8o",
+  authDomain: "sus-vip.firebaseapp.com",
+  databaseURL: "https://sus-vip-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "sus-vip",
+  appId: "1:630129417914:web:f7059ce1c06479298f2c83"
+};
+// =========================================================================================================
+
+const ONLINE_WINDOW_MS = 60000; // quá 60s không heartbeat -> Offline
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getDatabase(app);
+
+const $ = (id) => document.getElementById(id);
+let sessions = {};
+let offset = 0;
+let started = false;
+
+$("btnLogin").onclick = async () => {
+  $("msg").textContent = "";
+  try { await signInWithEmailAndPassword(auth, $("email").value.trim(), $("pass").value); }
+  catch (e) { $("msg").textContent = "Đăng nhập thất bại: " + e.code; }
+};
+$("pass").addEventListener("keydown", (e) => { if (e.key === "Enter") $("btnLogin").click(); });
+$("btnLogout").onclick = () => signOut(auth);
+
+onAuthStateChanged(auth, (user) => {
+  $("login").classList.toggle("hidden", !!user);
+  $("app").classList.toggle("hidden", !user);
+  if (user && !started) { started = true; startListening(); }
+});
+
+function startListening() {
+  onValue(ref(db, ".info/serverTimeOffset"), (s) => { offset = s.val() || 0; });
+  onValue(ref(db, "sessions"), (s) => { sessions = s.val() || {}; render(); },
+    (err) => { $("empty").classList.remove("hidden"); $("empty").textContent = "Không đọc được dữ liệu: " + err.code; });
+  setInterval(render, 1000); // đồng hồ chạy mỗi giây
+}
+
+function fmt(ms) {
+  if (!(ms >= 0)) ms = 0;
+  const t = Math.floor(ms / 1000);
+  const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), s = t % 60;
+  return String(h).padStart(2, "0") + ":" + String(m).padStart(2, "0") + ":" + String(s).padStart(2, "0");
+}
+
+function cell(tr, text, cls) {
+  const td = document.createElement("td");
+  if (cls) td.className = cls;
+  td.textContent = text; // textContent: không chạy HTML lạ
+  tr.appendChild(td);
+  return td;
+}
+
+function render() {
+  const now = Date.now() + offset;
+  const list = Object.values(sessions).filter((x) => x && typeof x === "object");
+  list.forEach((x) => { x._on = now - (x.lastSeen || 0) < ONLINE_WINDOW_MS; });
+  list.sort((a, b) => (b._on - a._on) || ((b.lastSeen || 0) - (a.lastSeen || 0)));
+
+  const tbody = $("rows");
+  tbody.textContent = "";
+  let online = 0;
+  for (const x of list) {
+    if (x._on) online++;
+    const tr = document.createElement("tr");
+    if (x._on) tr.className = "on";
+    cell(tr, x.username || "?");
+    cell(tr, x.sea ? "Sea " + x.sea : "?");
+    const jtd = cell(tr, "");
+    const job = document.createElement("span");
+    job.className = "job";
+    job.textContent = x.jobId || "?";
+    job.title = "Bấm để copy";
+    job.onclick = () => navigator.clipboard && navigator.clipboard.writeText(x.jobId || "");
+    jtd.appendChild(job);
+    const end = x._on ? now : (x.lastSeen || now);
+    cell(tr, fmt(end - (x.startedAt || end)));
+    const std = cell(tr, "");
+    const dot = document.createElement("span");
+    dot.className = "dot";
+    std.appendChild(dot);
+    std.appendChild(document.createTextNode(x._on ? "Online" : "Offline"));
+    tbody.appendChild(tr);
+  }
+  $("onlineCount").textContent = online;
+  $("totalCount").textContent = list.length;
+  $("empty").classList.toggle("hidden", list.length > 0);
+  if (list.length === 0) $("empty").textContent = "Chưa có ai dùng script.";
+}
+</script>
+</body>
+</html>
