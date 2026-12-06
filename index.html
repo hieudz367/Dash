@@ -73,7 +73,7 @@ const firebaseConfig = {
 };
 // =========================================================================================================
 
-const ONLINE_WINDOW_MS = 60000; // quá 60s không heartbeat -> Offline
+const ONLINE_WINDOW_MS = 30000; // quá 60s không heartbeat -> Offline
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
