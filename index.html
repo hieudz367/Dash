@@ -123,9 +123,6 @@
   tr.on .status{background:rgba(34,197,94,.1); color:#4ade80}
   tr.on .status .dot{background:var(--ok); box-shadow:0 0 8px var(--ok)}
 
-  .seen{font-size:12px; color:var(--mute)}
-  tr.on .seen{color:#4ade80}
-  tr.on .seen.warn{color:var(--gold)}
   .empty{padding:48px 20px; text-align:center; color:var(--mute); font-size:14px}
   .foot{display:flex; justify-content:space-between; color:var(--dim); font-size:12px; margin-top:12px; flex-wrap:wrap; gap:8px}
 
@@ -171,7 +168,7 @@
   </div>
 
   <div class="stats">
-    <div class="stat" style="--c:var(--ok)"><div class="k">Đang online</div><div class="v" id="onlineCount">0</div><div class="s">tín hiệu trong <span id="winTxt">2</span> giây qua</div></div>
+    <div class="stat" style="--c:var(--ok)"><div class="k">Đang online</div><div class="v" id="onlineCount">0</div><div class="s">hoạt động trong 30 giây qua</div></div>
     <div class="stat" style="--c:var(--acc)"><div class="k">Tổng người dùng</div><div class="v" id="totalCount">0</div><div class="s" id="offlineSub">0 offline</div></div>
     <div class="stat" style="--c:var(--gold)"><div class="k">Dùng lâu nhất</div><div class="v mono" id="topTime">00:00:00</div><div class="s" id="topName">—</div></div>
     <div class="stat" style="--c:var(--acc2)"><div class="k">Tổng thời gian</div><div class="v mono" id="sumTime">00:00:00</div><div class="s">cộng dồn tất cả phiên</div></div>
@@ -192,7 +189,7 @@
   <div class="tablebox">
     <div class="scroll">
       <table>
-        <thead><tr><th style="width:60px">#</th><th>Người dùng</th><th>Sea</th><th>JobId</th><th>Thời gian dùng</th><th>Tín hiệu cuối</th><th>Trạng thái</th></tr></thead>
+        <thead><tr><th style="width:60px">#</th><th>Người dùng</th><th>Sea</th><th>JobId</th><th>Thời gian dùng</th><th>Trạng thái</th></tr></thead>
         <tbody id="rows"></tbody>
       </table>
     </div>
@@ -221,10 +218,7 @@ const firebaseConfig = {
 };
 // =========================================================================================================
 
-const ONLINE_WINDOW_MS = 2000; // quá 2s không heartbeat -> Offline (script phải gửi heartbeat mỗi ≤1s)
-const TICK_MS = 200;           // tần suất cập nhật giao diện (5 lần/giây)
-// Chuẩn hoá thời gian: nếu script gửi theo GIÂY (vd os.time()) thì đổi sang mili-giây
-const toMs = (t) => { t = Number(t) || 0; return t > 0 && t < 1e12 ? t * 1000 : t; };
+const ONLINE_WINDOW_MS = 30000; // quá 30s không heartbeat -> Offline
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
@@ -270,8 +264,7 @@ function startListening() {
   onValue(ref(db, ".info/serverTimeOffset"), (s) => { offset = s.val() || 0; });
   onValue(ref(db, "sessions"), (s) => { sessions = s.val() || {}; lastUpdate = Date.now(); render(); },
     (err) => { $("empty").classList.remove("hidden"); $("empty").textContent = "Không đọc được dữ liệu: " + err.code; });
-  $("winTxt").textContent = ONLINE_WINDOW_MS / 1000;
-  setInterval(render, TICK_MS); // cập nhật liên tục, độ trễ hiển thị ≤ 0.2s
+  setInterval(render, 1000); // đồng hồ chạy mỗi giây
 }
 
 /* ---------- Helpers ---------- */
@@ -300,10 +293,9 @@ function createRow(key) {
   };
   td3.appendChild(r.job);
   const td4 = el("td", "dur"); r.time = el("div", "t mono"); const bar = el("div", "bar"); r.bar = el("i"); bar.appendChild(r.bar); td4.append(r.time, bar);
-  const td6 = el("td"); r.seen = el("span", "seen mono"); td6.appendChild(r.seen);
   const td5 = el("td"); r.status = el("span", "status"); r.statusText = document.createTextNode("");
   r.status.append(el("span", "dot"), r.statusText); td5.appendChild(r.status);
-  tr.append(td0, td1, td2, td3, td4, td6, td5);
+  tr.append(td0, td1, td2, td3, td4, td5);
   return { tr, r, key };
 }
 function setText(node, t) { if (node.textContent !== t) node.textContent = t; }
@@ -314,12 +306,10 @@ function render() {
   const all = Object.entries(sessions)
     .filter(([, x]) => x && typeof x === "object")
     .map(([key, x]) => {
-      const last = toMs(x.lastSeen), start = toMs(x.startedAt);
-      const ago = Math.max(0, now - last);
-      const on = last > 0 && ago < ONLINE_WINDOW_MS;
-      const end = on ? now : (last || now);
-      const dur = Math.max(0, end - (start || end));
-      return { key, x, on, dur, ago, last, start };
+      const on = now - (x.lastSeen || 0) < ONLINE_WINDOW_MS;
+      const end = on ? now : (x.lastSeen || now);
+      const dur = Math.max(0, end - (x.startedAt || end));
+      return { key, x, on, dur };
     });
 
   // Sắp xếp CỐ ĐỊNH: thời gian dùng lâu nhất lên đầu.
@@ -353,7 +343,7 @@ function render() {
   const tbody = $("rows");
   const seen = new Set();
   list.forEach((it, idx) => {
-    const { key, x, on, dur, rank, ago, last, start } = it;
+    const { key, x, on, dur, rank } = it;
     seen.add(key);
     let row = rowCache.get(key);
     if (!row) { row = createRow(key); rowCache.set(key, row); }
@@ -370,7 +360,7 @@ function render() {
       const h = hue(uname);
       r.av.style.background = `linear-gradient(135deg,hsl(${h} 70% 55%),hsl(${(h + 40) % 360} 70% 45%))`;
     }
-    setText(r.sub, start ? "Bắt đầu " + new Date(start).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" }) : "—");
+    setText(r.sub, x.startedAt ? "Bắt đầu " + new Date(x.startedAt).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" }) : "—");
     setText(r.sea, x.sea ? "Sea " + x.sea : "?");
     const jid = x.jobId || "";
     r.job.dataset.v = jid;
@@ -379,8 +369,6 @@ function render() {
     const w = (maxDur ? Math.max(2, (dur / maxDur) * 100) : 0).toFixed(1) + "%";
     if (r.bar.style.width !== w) r.bar.style.width = w;
     setText(r.statusText, on ? "Online" : "Offline");
-    setText(r.seen, !last ? "—" : ago < 60000 ? (ago / 1000).toFixed(1) + "s trước" : ago < 3600000 ? Math.floor(ago / 60000) + " phút trước" : new Date(last).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" }));
-    r.seen.classList.toggle("warn", on && ago > ONLINE_WINDOW_MS * 0.6);
 
     // Chỉ di chuyển DOM khi vị trí thực sự thay đổi
     if (tbody.children[idx] !== tr) tbody.insertBefore(tr, tbody.children[idx] || null);
@@ -400,3 +388,4 @@ function render() {
 </script>
 </body>
 </html>
+
