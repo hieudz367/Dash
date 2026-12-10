@@ -168,7 +168,7 @@
   </div>
 
   <div class="stats">
-    <div class="stat" style="--c:var(--ok)"><div class="k">Đang online</div><div class="v" id="onlineCount">0</div><div class="s">hoạt động trong <span id="winSec">90</span> giây qua</div></div>
+    <div class="stat" style="--c:var(--ok)"><div class="k">Đang online</div><div class="v" id="onlineCount">0</div><div class="s">hoạt động trong <span id="winSec">20</span> giây qua</div></div>
     <div class="stat" style="--c:var(--acc)"><div class="k">Tổng người dùng</div><div class="v" id="totalCount">0</div><div class="s" id="offlineSub">0 offline</div></div>
     <div class="stat" style="--c:var(--gold)"><div class="k">Dùng lâu nhất</div><div class="v mono" id="topTime">00:00:00</div><div class="s" id="topName">—</div></div>
     <div class="stat" style="--c:var(--acc2)"><div class="k">Tổng thời gian</div><div class="v mono" id="sumTime">00:00:00</div><div class="s">các phiên đang chạy</div></div>
@@ -219,7 +219,7 @@ const firebaseConfig = {
 // =========================================================================================================
 
 // Cửa sổ 90s bao trọn chu kỳ heartbeat 10s-30s + đổi server/Sea, giữ số người online ổn định không chớp tắt.
-const ONLINE_WINDOW_MS = 90000;
+const ONLINE_WINDOW_MS = 30000;
 const NEW_SESSION_GAP_MS = 125000; // khớp cửa sổ hop server 120s của script: nghỉ > 125s coi là phiên mới 00:00:00
 const toMs = (t) => { t = Number(t) || 0; return t > 0 && t < 1e12 ? t * 1000 : t; };
 const dtf = new Intl.DateTimeFormat("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" });
