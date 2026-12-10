@@ -168,7 +168,7 @@
   </div>
 
   <div class="stats">
-    <div class="stat" style="--c:var(--ok)"><div class="k">Đang online</div><div class="v" id="onlineCount">0</div><div class="s">hoạt động trong 30 giây qua</div></div>
+    <div class="stat" style="--c:var(--ok)"><div class="k">Đang online</div><div class="v" id="onlineCount">0</div><div class="s">hoạt động trong <span id="winSec">90</span> giây qua</div></div>
     <div class="stat" style="--c:var(--acc)"><div class="k">Tổng người dùng</div><div class="v" id="totalCount">0</div><div class="s" id="offlineSub">0 offline</div></div>
     <div class="stat" style="--c:var(--gold)"><div class="k">Dùng lâu nhất</div><div class="v mono" id="topTime">00:00:00</div><div class="s" id="topName">—</div></div>
     <div class="stat" style="--c:var(--acc2)"><div class="k">Tổng thời gian</div><div class="v mono" id="sumTime">00:00:00</div><div class="s">các phiên đang chạy</div></div>
@@ -218,23 +218,32 @@ const firebaseConfig = {
 };
 // =========================================================================================================
 
-const ONLINE_WINDOW_MS = 30000; // quá 30s không heartbeat -> ngừng dùng script (Offline) & reset về 00:00:00
-const TICK_MS = 250;            // cập nhật bộ đếm mượt theo thời gian thực
+// Cửa sổ 90s đủ bao trọn chu kỳ heartbeat 30s-60s của script + đổi server/Sea và lệch giờ máy người chơi,
+// tránh hiện tượng rớt Offline giả giữa 2 nhịp heartbeat làm số người online nhảy liên tục.
+const ONLINE_WINDOW_MS = 90000;
+const NEW_SESSION_GAP_MS = 300000; // nghỉ thật sự > 5 phút mà không đổi startedAt mới coi là phiên mới
 const toMs = (t) => { t = Number(t) || 0; return t > 0 && t < 1e12 ? t * 1000 : t; };
+const dtf = new Intl.DateTimeFormat("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" });
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getDatabase(app);
 
 const $ = (id) => document.getElementById(id);
+$("winSec").textContent = Math.round(ONLINE_WINDOW_MS / 1000);
+
 let sessions = {};
 let offset = 0;
+let offsetReady = false;
+let initialLoaded = false;
 let started = false;
 let filter = "all";
 let query = "";
 let lastUpdate = 0;
-const rowCache = new Map();     // key -> { tr, r } (giữ DOM cố định, chỉ cập nhật nội dung)
-const sessionState = new Map(); // key -> { on, rawStart, anchorStart }
+let renderQueued = false;
+
+const rowCache = new Map();     // key -> { tr, r, subKey }
+const sessionState = new Map(); // key -> { prevLast, liveSeenAt, skew, rawStart, overrideStart, offSince, fallbackStart }
 
 /* ---------- Auth ---------- */
 $("btnLogin").onclick = async () => {
@@ -263,11 +272,63 @@ $("tabs").addEventListener("click", (e) => {
   render();
 });
 
+function scheduleRender() {
+  if (renderQueued) return;
+  renderQueued = true;
+  setTimeout(() => { renderQueued = false; render(); }, 120);
+}
+
 function startListening() {
-  onValue(ref(db, ".info/serverTimeOffset"), (s) => { offset = s.val() || 0; });
-  onValue(ref(db, "sessions"), (s) => { sessions = s.val() || {}; lastUpdate = Date.now(); render(); },
-    (err) => { $("empty").classList.remove("hidden"); $("empty").textContent = "Không đọc được dữ liệu: " + err.code; });
-  setInterval(render, TICK_MS);
+  onValue(ref(db, ".info/serverTimeOffset"), (s) => {
+    offset = Number(s.val()) || 0;
+    offsetReady = true;
+    scheduleRender();
+  });
+
+  onValue(ref(db, "sessions"), (s) => {
+    const incoming = s.val() || {};
+    const now = Date.now() + offset;
+
+    for (const [key, x] of Object.entries(incoming)) {
+      if (!x || typeof x !== "object") continue;
+      const last = toMs(x.lastSeen);
+      const start = toMs(x.startedAt);
+      let st = sessionState.get(key);
+      if (!st) {
+        st = { prevLast: last, liveSeenAt: 0, skew: null, rawStart: start, overrideStart: 0, offSince: 0, fallbackStart: 0 };
+        sessionState.set(key, st);
+      } else if (initialLoaded && last > 0 && last !== st.prevLast) {
+        // Bắt tín hiệu heartbeat thực tế vừa gửi lên Firebase -> miễn nhiễm lệch đồng hồ thiết bị người chơi
+        const wasLongOffline = st.offSince > 0 && (now - st.offSince >= NEW_SESSION_GAP_MS);
+        st.prevLast = last;
+        st.liveSeenAt = now;
+        st.skew = now - last;
+        st.offSince = 0;
+        if (start > 0 && start !== st.rawStart) {
+          // Script gửi startedAt mới cho phiên mới
+          st.rawStart = start;
+          st.overrideStart = 0;
+        } else if (wasLongOffline) {
+          // Nghỉ > 5 phút rồi chạy lại nhưng script không cập nhật startedAt -> đặt mốc mới từ 00:00:00
+          st.overrideStart = now;
+          st.fallbackStart = now;
+        }
+      } else if (start > 0 && start !== st.rawStart) {
+        st.rawStart = start;
+        st.overrideStart = 0;
+      }
+    }
+
+    initialLoaded = true;
+    sessions = incoming;
+    lastUpdate = Date.now();
+    scheduleRender();
+  }, (err) => {
+    $("empty").classList.remove("hidden");
+    $("empty").textContent = "Không đọc được dữ liệu: " + err.code;
+  });
+
+  setInterval(render, 1000); // cập nhật đồng hồ mỗi giây, nhẹ máy cho 2200+ người dùng
 }
 
 /* ---------- Helpers ---------- */
@@ -299,7 +360,7 @@ function createRow(key) {
   const td5 = el("td"); r.status = el("span", "status"); r.statusText = document.createTextNode("");
   r.status.append(el("span", "dot"), r.statusText); td5.appendChild(r.status);
   tr.append(td0, td1, td2, td3, td4, td5);
-  return { tr, r, key };
+  return { tr, r, key, subKey: "" };
 }
 function setText(node, t) { if (node.textContent !== t) node.textContent = t; }
 
@@ -313,29 +374,41 @@ function render() {
       activeKeys.add(key);
       const last = toMs(x.lastSeen);
       const start = toMs(x.startedAt);
-      const ago = Math.max(0, now - last);
-      const on = x.online !== false && x.active !== false && last > 0 && ago < ONLINE_WINDOW_MS;
-
       let st = sessionState.get(key);
       if (!st) {
-        st = { on, rawStart: start, anchorStart: start || last || now };
+        st = { prevLast: last, liveSeenAt: 0, skew: null, rawStart: start, overrideStart: 0, offSince: 0, fallbackStart: 0 };
         sessionState.set(key, st);
-      } else {
-        if (on && !st.on) {
-          // Người dùng bật lại script sau khi đã ngừng: nếu Firebase có startedAt mới thì lấy startedAt mới,
-          // còn nếu vẫn giữ startedAt cũ thì tự đặt mốc mới để đếm lại từ 00:00:00.
-          st.anchorStart = (start > st.rawStart && start >= last - ONLINE_WINDOW_MS) ? start : (last || now);
-          st.rawStart = start;
-        } else if (on && start !== st.rawStart && start > 0) {
-          st.rawStart = start;
-          st.anchorStart = start;
-        }
-        st.on = on;
       }
 
-      // Đang dùng script -> đếm theo thời gian thực; ngừng dùng -> reset về 0 (00:00:00)
-      const dur = on ? Math.max(0, now - (st.anchorStart || now)) : 0;
-      return { key, x, on, dur, last, effectiveStart: st.anchorStart };
+      const agoTs = last > 0 ? (now - last) : Infinity;
+      const agoLive = st.liveSeenAt > 0 ? (now - st.liveSeenAt) : Infinity;
+      // Online nếu timestamp nằm trong cửa sổ 90s HOẶC vừa có gói tin heartbeat live gửi lên trong 90s qua
+      const onByTs = last > 0 && agoTs >= -60000 && agoTs < ONLINE_WINDOW_MS;
+      const onByLive = st.liveSeenAt > 0 && agoLive < ONLINE_WINDOW_MS;
+      const on = x.online !== false && x.active !== false && (onByTs || onByLive);
+
+      if (!on) {
+        if (offsetReady && st.offSince === 0) st.offSince = now;
+        return { key, x, on: false, dur: 0, last, effectiveStart: 0 };
+      }
+
+      st.offSince = 0;
+      let effectiveStart = 0;
+      if (st.overrideStart > 0) {
+        effectiveStart = st.overrideStart;
+      } else if (start > 0) {
+        // Giữ nguyên mốc startedAt thật của phiên chạy; bù lệch đồng hồ nếu máy người chơi lệch > 15s
+        effectiveStart = (st.skew !== null && (Math.abs(st.skew) > 15000 || start > now)) ? (start + st.skew) : start;
+        if (effectiveStart > now) {
+          effectiveStart = last >= start ? (now - (last - start)) : now;
+        }
+      } else {
+        if (!st.fallbackStart) st.fallbackStart = (last > 0 && agoTs >= 0 && agoTs < ONLINE_WINDOW_MS) ? last : now;
+        effectiveStart = st.fallbackStart;
+      }
+
+      const dur = Math.max(0, now - effectiveStart);
+      return { key, x, on: true, dur, last, effectiveStart };
     });
 
   for (const k of sessionState.keys()) {
@@ -394,16 +467,21 @@ function render() {
       const h = hue(uname);
       r.av.style.background = `linear-gradient(135deg,hsl(${h} 70% 55%),hsl(${(h + 40) % 360} 70% 45%))`;
     }
-    const timeFmt = { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" };
-    setText(
-      r.sub,
-      on
-        ? (effectiveStart ? "Bắt đầu " + new Date(effectiveStart).toLocaleString("vi-VN", timeFmt) : "Đang chạy")
-        : (last ? "Đã ngừng • " + new Date(last).toLocaleString("vi-VN", timeFmt) : "Đã ngừng")
-    );
+
+    const sk = on ? ("1:" + Math.floor(effectiveStart / 60000)) : ("0:" + Math.floor(last / 60000));
+    if (row.subKey !== sk) {
+      row.subKey = sk;
+      setText(
+        r.sub,
+        on
+          ? (effectiveStart ? "Bắt đầu " + dtf.format(new Date(effectiveStart)) : "Đang chạy")
+          : (last ? "Đã ngừng • " + dtf.format(new Date(last)) : "Đã ngừng")
+      );
+    }
+
     setText(r.sea, x.sea ? "Sea " + x.sea : "?");
     const jid = x.jobId || "";
-    r.job.dataset.v = jid;
+    if (r.job.dataset.v !== jid) r.job.dataset.v = jid;
     setText(r.job, jid || "?");
     setText(r.time, fmt(dur));
     const w = (on && maxDur > 0 ? Math.max(2, (dur / maxDur) * 100) : 0).toFixed(1) + "%";
@@ -413,6 +491,7 @@ function render() {
     // Chỉ di chuyển DOM khi vị trí thực sự thay đổi
     if (tbody.children[idx] !== tr) tbody.insertBefore(tr, tbody.children[idx] || null);
   });
+
   // Gỡ các dòng không còn hiển thị
   for (const [key, row] of rowCache) {
     if (!seen.has(key)) {
