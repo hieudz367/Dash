@@ -168,7 +168,7 @@
   </div>
 
   <div class="stats">
-    <div class="stat" style="--c:var(--ok)"><div class="k">Đang online</div><div class="v" id="onlineCount">0</div><div class="s">hoạt động trong <span id="winSec">20</span> giây qua</div></div>
+    <div class="stat" style="--c:var(--ok)"><div class="k">Đang online</div><div class="v" id="onlineCount">0</div><div class="s">hoạt động trong <span id="winSec">150</span> giây qua</div></div>
     <div class="stat" style="--c:var(--acc)"><div class="k">Tổng người dùng</div><div class="v" id="totalCount">0</div><div class="s" id="offlineSub">0 offline</div></div>
     <div class="stat" style="--c:var(--gold)"><div class="k">Dùng lâu nhất</div><div class="v mono" id="topTime">00:00:00</div><div class="s" id="topName">—</div></div>
     <div class="stat" style="--c:var(--acc2)"><div class="k">Tổng thời gian</div><div class="v mono" id="sumTime">00:00:00</div><div class="s">các phiên đang chạy</div></div>
@@ -218,9 +218,10 @@ const firebaseConfig = {
 };
 // =========================================================================================================
 
-// Cửa sổ 90s bao trọn chu kỳ heartbeat 10s-30s + đổi server/Sea, giữ số người online ổn định không chớp tắt.
-const ONLINE_WINDOW_MS = 30000;
-const NEW_SESSION_GAP_MS = 125000; // khớp cửa sổ hop server 120s của script: nghỉ > 125s coi là phiên mới 00:00:00
+// Cửa sổ 150s bao trọn chu kỳ heartbeat + thời gian hop server / chuyển Sea / tải payload obf lớn (45s-120s),
+// đồng bộ với thời gian giữ phiên active trên dashboard obfuscator.
+const ONLINE_WINDOW_MS = 150000;
+const NEW_SESSION_GAP_MS = 210000; // khớp cửa sổ hop server 180s của script: nghỉ > 210s coi là phiên mới 00:00:00
 const toMs = (t) => { t = Number(t) || 0; return t > 0 && t < 1e12 ? t * 1000 : t; };
 const dtf = new Intl.DateTimeFormat("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" });
 
@@ -242,7 +243,7 @@ let lastUpdate = 0;
 let renderQueued = false;
 
 const rowCache = new Map();     // key -> { tr, r, subKey }
-const sessionState = new Map(); // key -> { prevLast, prevOnline, forcedOff, liveSeenAt, skew, rawStart, overrideStart, offSince, fallbackStart }
+const sessionState = new Map(); // key -> { prevLast, prevOnline, prevActive, forcedOff, liveSeenLocal, skew, rawStart, overrideStart, offSince, fallbackStart }
 
 /* ---------- Auth ---------- */
 $("btnLogin").onclick = async () => {
@@ -283,17 +284,20 @@ function upsertSession(key, x) {
     sessionState.delete(key);
     return;
   }
-  const now = Date.now() + offset;
+  const localNow = Date.now();
+  const now = localNow + offset;
   const last = toMs(x.lastSeen);
   const start = toMs(x.startedAt);
   let st = sessionState.get(key);
 
   if (!st) {
+    // Không chặn bởi cờ online:false / active:false cũ còn sót lại trên node Firebase nếu lastSeen vẫn còn mới
     st = {
       prevLast: last,
       prevOnline: x.online,
-      forcedOff: x.online === false || x.active === false || last === 0,
-      liveSeenAt: 0,
+      prevActive: x.active,
+      forcedOff: last === 0,
+      liveSeenLocal: 0,
       skew: null,
       rawStart: start,
       overrideStart: 0,
@@ -301,21 +305,26 @@ function upsertSession(key, x) {
       fallbackStart: 0
     };
     sessionState.set(key, st);
-  } else if (initialLoaded) {
-    // Nếu client chủ động báo thoát game (lastSeen = 0 hoặc online chuyển sang false)
-    if (last === 0 || (st.prevOnline !== false && x.online === false) || x.active === false) {
+  } else {
+    const explicitOffTransition =
+      last === st.prevLast &&
+      ((st.prevOnline === true && x.online === false) || (st.prevActive === true && x.active === false));
+
+    if (last === 0 || explicitOffTransition) {
       st.forcedOff = true;
-      st.liveSeenAt = 0;
+      st.liveSeenLocal = 0;
       st.prevLast = last;
       st.prevOnline = x.online;
+      st.prevActive = x.active;
     } else if (last > 0 && last !== st.prevLast) {
-      // Có nhịp heartbeat mới gửi lên -> chắc chắn đang Online (kể cả khi node cũ còn sót cờ online:false)
+      // Có nhịp heartbeat mới gửi lên -> chắc chắn đang Online (bỏ qua mọi cờ online:false / active:false cũ còn sót)
       const wasLongOffline = st.offSince > 0 && (now - st.offSince >= NEW_SESSION_GAP_MS);
       st.prevLast = last;
       st.prevOnline = x.online;
+      st.prevActive = x.active;
       st.forcedOff = false;
-      st.liveSeenAt = now;
-      st.skew = now - last;
+      st.liveSeenLocal = localNow;
+      if (offsetReady) st.skew = now - last;
       st.offSince = 0;
       if (start > 0 && start !== st.rawStart) {
         st.rawStart = start;
@@ -326,7 +335,8 @@ function upsertSession(key, x) {
       }
     } else {
       st.prevOnline = x.online;
-      if (x.online === true) st.forcedOff = false;
+      st.prevActive = x.active;
+      if (x.online === true || x.active === true) st.forcedOff = false;
       if (start > 0 && start !== st.rawStart) {
         st.rawStart = start;
         st.overrideStart = 0;
@@ -335,7 +345,7 @@ function upsertSession(key, x) {
   }
 
   sessions[key] = x;
-  lastUpdate = Date.now();
+  lastUpdate = localNow;
 }
 
 function startListening() {
@@ -424,7 +434,8 @@ function setText(node, t) { if (node.textContent !== t) node.textContent = t; }
 
 /* ---------- Render ---------- */
 function render() {
-  const now = Date.now() + offset;
+  const localNow = Date.now();
+  const now = localNow + offset;
   const all = [];
 
   for (const key in sessions) {
@@ -437,8 +448,9 @@ function render() {
       st = {
         prevLast: last,
         prevOnline: x.online,
-        forcedOff: x.online === false || x.active === false || last === 0,
-        liveSeenAt: 0,
+        prevActive: x.active,
+        forcedOff: last === 0,
+        liveSeenLocal: 0,
         skew: null,
         rawStart: start,
         overrideStart: 0,
@@ -449,10 +461,10 @@ function render() {
     }
 
     const agoTs = last > 0 ? (now - last) : Infinity;
-    const agoLive = st.liveSeenAt > 0 ? (now - st.liveSeenAt) : Infinity;
-    const onByTs = last > 0 && agoTs >= -120000 && agoTs < ONLINE_WINDOW_MS;
-    const onByLive = st.liveSeenAt > 0 && agoLive < ONLINE_WINDOW_MS;
-    const on = !st.forcedOff && x.active !== false && (onByTs || onByLive);
+    const agoLive = st.liveSeenLocal > 0 ? (localNow - st.liveSeenLocal) : Infinity;
+    const onByTs = last > 0 && agoTs >= -180000 && agoTs < ONLINE_WINDOW_MS;
+    const onByLive = st.liveSeenLocal > 0 && agoLive >= 0 && agoLive < ONLINE_WINDOW_MS;
+    const on = !st.forcedOff && (onByTs || onByLive);
 
     if (!on) {
       if (offsetReady && st.offSince === 0) st.offSince = now;
