@@ -5,10 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Script Dashboard</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
 <style>
   :root{
-    --bg:#07090f; --panel:rgba(20,24,35,.72); --panel2:#121624; --line:rgba(255,255,255,.07);
+    --bg:#07090f; --panel:#101422; --panel2:#121624; --line:rgba(255,255,255,.07);
     --text:#eef1f7; --mute:#8a93a8; --dim:#5b6378;
     --ok:#22c55e; --off:#64748b; --acc:#7c5cff; --acc2:#22d3ee; --danger:#f87171;
     --gold:#fbbf24; --silver:#cbd5e1; --bronze:#f59e0b;
@@ -18,121 +19,158 @@
   html,body{height:100%}
   body{
     margin:0; font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; color:var(--text);
+    background:var(--bg); -webkit-font-smoothing:antialiased;
+  }
+  /* Lớp nền cố định tách riêng trên GPU thay cho background-attachment:fixed để cuộn 120fps không repaint */
+  body::before{
+    content:""; position:fixed; inset:0; z-index:-1; pointer-events:none;
     background:
-      radial-gradient(900px 500px at 10% -10%, rgba(124,92,255,.18), transparent 60%),
-      radial-gradient(800px 500px at 110% 10%, rgba(34,211,238,.12), transparent 60%),
-      var(--bg);
-    background-attachment:fixed; -webkit-font-smoothing:antialiased;
+      radial-gradient(900px 500px at 10% -10%, rgba(124,92,255,.17), transparent 60%),
+      radial-gradient(800px 500px at 110% 10%, rgba(34,211,238,.11), transparent 60%);
+    transform:translateZ(0);
   }
   .hidden{display:none!important}
-  .mono{font-family:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace}
+  .mono{font-family:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace; font-variant-numeric:tabular-nums}
 
   /* ---------- Login ---------- */
   #login{min-height:100%; display:flex; align-items:center; justify-content:center; padding:24px}
   .login-card{
     width:100%; max-width:380px; padding:32px 28px; border-radius:22px;
-    background:var(--panel); border:1px solid var(--line); backdrop-filter:blur(14px);
-    box-shadow:0 30px 80px rgba(0,0,0,.45);
+    background:rgba(18,22,36,.88); border:1px solid var(--line); backdrop-filter:blur(12px);
+    box-shadow:0 24px 64px rgba(0,0,0,.45);
   }
   .brand{display:flex; align-items:center; gap:12px; margin-bottom:22px}
   .logo{
     width:42px; height:42px; border-radius:12px; display:grid; place-items:center; font-weight:800;
-    background:linear-gradient(135deg,var(--acc),var(--acc2)); color:#fff; box-shadow:0 8px 24px rgba(124,92,255,.4);
+    background:linear-gradient(135deg,var(--acc),var(--acc2)); color:#fff; box-shadow:0 8px 24px rgba(124,92,255,.35);
   }
   .brand h1{font-size:19px; margin:0; font-weight:700}
   .brand p{margin:2px 0 0; color:var(--mute); font-size:13px}
   label{display:block; font-size:12px; color:var(--mute); margin:0 0 6px; font-weight:500}
-  input{
-    width:100%; padding:12px 14px; margin-bottom:14px; border-radius:12px; border:1px solid var(--line);
+  input,select{
+    padding:12px 14px; border-radius:12px; border:1px solid var(--line);
     background:rgba(255,255,255,.03); color:var(--text); font-size:14px; font-family:inherit; outline:none;
-    transition:border-color .15s, box-shadow .15s;
   }
-  input:focus{border-color:rgba(124,92,255,.6); box-shadow:0 0 0 4px rgba(124,92,255,.15)}
+  input{width:100%; margin-bottom:14px; transition:border-color .15s}
+  input:focus,select:focus{border-color:rgba(124,92,255,.6)}
   button{font-family:inherit; cursor:pointer}
   .btn{
     width:100%; border:0; border-radius:12px; padding:12px 16px; font-weight:600; font-size:14px; color:#fff;
-    background:linear-gradient(135deg,var(--acc),#5b8cff); box-shadow:0 10px 24px rgba(124,92,255,.3);
-    transition:transform .1s, filter .15s;
+    background:linear-gradient(135deg,var(--acc),#5b8cff); box-shadow:0 10px 24px rgba(124,92,255,.28);
   }
-  .btn:hover{filter:brightness(1.1)} .btn:active{transform:translateY(1px)}
-  .btn:disabled{opacity:.6; cursor:default}
+  .btn:hover{filter:brightness(1.08)} .btn:active{transform:translateY(1px)}
+  .btn:disabled{opacity:.55; cursor:default}
   #msg{color:var(--danger); font-size:13px; min-height:18px; margin-top:12px; text-align:center}
 
   /* ---------- App ---------- */
   .wrap{max-width:1120px; margin:0 auto; padding:28px 18px 48px}
   .top{display:flex; justify-content:space-between; align-items:center; gap:14px; margin-bottom:22px; flex-wrap:wrap}
-  .live{display:inline-flex; align-items:center; gap:6px; font-size:12px; color:var(--ok); font-weight:600;
+  .live{display:inline-flex; align-items:center; gap:7px; font-size:12px; color:var(--ok); font-weight:600;
         background:rgba(34,197,94,.1); border:1px solid rgba(34,197,94,.25); padding:5px 10px; border-radius:999px}
-  .live i{width:7px; height:7px; border-radius:50%; background:var(--ok); animation:pulse 1.6s infinite}
-  @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(34,197,94,.6)}70%{box-shadow:0 0 0 7px rgba(34,197,94,0)}100%{box-shadow:0 0 0 0 rgba(34,197,94,0)}}
-  .ghost{background:transparent; color:var(--mute); border:1px solid var(--line); border-radius:10px; padding:8px 14px; font-size:13px; font-weight:500; transition:.15s}
-  .ghost:hover{color:var(--text); border-color:rgba(255,255,255,.18)}
+  .live i{width:7px; height:7px; border-radius:50%; background:var(--ok); position:relative; display:inline-block}
+  .live i::after{
+    content:""; position:absolute; inset:-4px; border-radius:50%; border:1.5px solid var(--ok);
+    animation:pulse 1.8s ease-out infinite; will-change:transform,opacity;
+  }
+  @keyframes pulse{0%{transform:scale(.5);opacity:.9}100%{transform:scale(1.6);opacity:0}}
+  .ghost{background:transparent; color:var(--mute); border:1px solid var(--line); border-radius:10px; padding:8px 14px; font-size:13px; font-weight:500}
+  .ghost:hover:not(:disabled){color:var(--text); border-color:rgba(255,255,255,.2)}
+  .ghost:disabled{opacity:.38; cursor:default}
   .user-chip{font-size:13px; color:var(--mute)}
 
   .stats{display:grid; grid-template-columns:repeat(4,1fr); gap:14px; margin-bottom:20px}
-  .stat{background:var(--panel); border:1px solid var(--line); border-radius:var(--radius); padding:16px 18px; backdrop-filter:blur(10px); position:relative; overflow:hidden}
-  .stat::after{content:""; position:absolute; inset:auto -30px -30px auto; width:90px; height:90px; border-radius:50%; background:var(--c,var(--acc)); opacity:.12; filter:blur(10px)}
+  .stat{
+    background:var(--panel); border:1px solid var(--line); border-radius:var(--radius); padding:16px 18px;
+    position:relative; overflow:hidden; contain:content;
+  }
+  .stat::after{
+    content:""; position:absolute; right:-24px; bottom:-24px; width:88px; height:88px; border-radius:50%;
+    background:radial-gradient(circle, var(--c,var(--acc)) 0%, transparent 70%); opacity:.2; pointer-events:none;
+  }
   .stat .k{font-size:12px; color:var(--mute); font-weight:500; text-transform:uppercase; letter-spacing:.05em}
   .stat .v{font-size:26px; font-weight:700; margin-top:6px; letter-spacing:-.02em}
   .stat .s{font-size:12px; color:var(--dim); margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
 
   .toolbar{display:flex; gap:12px; align-items:center; justify-content:space-between; margin-bottom:14px; flex-wrap:wrap}
   .search{position:relative; flex:1; min-width:220px; max-width:360px}
-  .search input{margin:0; padding-left:38px}
-  .search svg{position:absolute; left:13px; top:50%; transform:translateY(-50%); color:var(--dim)}
+  .search input{margin:0; padding-left:38px; background:var(--panel)}
+  .search svg{position:absolute; left:13px; top:50%; transform:translateY(-50%); color:var(--dim); pointer-events:none}
   .tabs{display:inline-flex; background:var(--panel2); border:1px solid var(--line); border-radius:12px; padding:4px; gap:2px}
   .tabs button{background:transparent; border:0; color:var(--mute); padding:7px 14px; border-radius:9px; font-size:13px; font-weight:500}
-  .tabs button.active{background:rgba(124,92,255,.18); color:#fff}
+  .tabs button.active{background:rgba(124,92,255,.2); color:#fff}
   .tabs .n{opacity:.65; margin-left:4px; font-size:12px}
 
-  .tablebox{background:var(--panel); border:1px solid var(--line); border-radius:var(--radius); overflow:hidden; backdrop-filter:blur(10px)}
-  .scroll{overflow-x:auto}
-  table{width:100%; border-collapse:collapse; min-width:720px}
-  th,td{text-align:left; padding:13px 16px; font-size:14px; white-space:nowrap}
+  /* Không dùng backdrop-filter trên bảng lớn để tránh giật lag GPU khi cuộn và cập nhật đồng hồ */
+  .tablebox{background:var(--panel); border:1px solid var(--line); border-radius:var(--radius); overflow:hidden; contain:layout style}
+  .scroll{overflow-x:auto; -webkit-overflow-scrolling:touch}
+  table{width:100%; border-collapse:collapse; min-width:720px; table-layout:fixed}
+  th,td{text-align:left; padding:12px 16px; font-size:14px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
   thead th{color:var(--dim); font-weight:600; font-size:11px; text-transform:uppercase; letter-spacing:.07em; background:rgba(255,255,255,.02); border-bottom:1px solid var(--line)}
-  tbody tr{border-bottom:1px solid var(--line); transition:background .15s}
+  tbody tr{border-bottom:1px solid var(--line)}
   tbody tr:last-child{border-bottom:0}
-  tbody tr:hover{background:rgba(255,255,255,.025)}
+  @media (hover:hover){ tbody tr:hover{background:rgba(255,255,255,.025)} }
   tbody tr.off{opacity:.62}
 
+  .col-rank{width:64px}
+  .col-who{width:27%}
+  .col-sea{width:105px}
+  .col-job{width:220px}
+  .col-dur{width:175px}
+  .col-st{width:120px}
+
   .rank{width:30px; height:30px; border-radius:9px; display:grid; place-items:center; font-weight:700; font-size:13px; background:rgba(255,255,255,.05); color:var(--mute)}
-  .r1 .rank{background:linear-gradient(135deg,#fde68a,var(--gold)); color:#3b2a00; box-shadow:0 4px 14px rgba(251,191,36,.35)}
+  .r1 .rank{background:linear-gradient(135deg,#fde68a,var(--gold)); color:#3b2a00}
   .r2 .rank{background:linear-gradient(135deg,#f1f5f9,#94a3b8); color:#1e293b}
   .r3 .rank{background:linear-gradient(135deg,#fdba74,#c2410c); color:#fff}
 
-  .who{display:flex; align-items:center; gap:11px}
+  .who{display:flex; align-items:center; gap:11px; min-width:0}
+  .who-txt{min-width:0; overflow:hidden}
   .av{width:34px; height:34px; border-radius:50%; display:grid; place-items:center; font-weight:700; font-size:13px; color:#fff; flex:none; position:relative}
-  .av::after{content:""; position:absolute; right:-1px; bottom:-1px; width:10px; height:10px; border-radius:50%; background:var(--off); border:2px solid var(--panel2)}
+  .av::after{content:""; position:absolute; right:-1px; bottom:-1px; width:10px; height:10px; border-radius:50%; background:var(--off); border:2px solid var(--panel)}
   tr.on .av::after{background:var(--ok)}
-  .name{font-weight:600}
-  .sub{font-size:12px; color:var(--dim)}
+  .name{font-weight:600; overflow:hidden; text-overflow:ellipsis}
+  .sub{font-size:12px; color:var(--dim); overflow:hidden; text-overflow:ellipsis}
 
   .badge{display:inline-block; padding:4px 10px; border-radius:999px; font-size:12px; font-weight:600; background:rgba(34,211,238,.1); color:var(--acc2); border:1px solid rgba(34,211,238,.2)}
-  .job{font-size:12px; color:#a5b4fc; cursor:pointer; max-width:190px; overflow:hidden; text-overflow:ellipsis; display:inline-flex; align-items:center; gap:6px;
-       padding:4px 8px; border-radius:8px; background:rgba(124,92,255,.08); border:1px solid transparent; transition:.15s; vertical-align:middle}
-  .job:hover{border-color:rgba(124,92,255,.35); color:#fff}
+  .job{font-size:12px; color:#a5b4fc; cursor:pointer; max-width:190px; overflow:hidden; text-overflow:ellipsis; display:inline-block;
+       padding:4px 8px; border-radius:8px; background:rgba(124,92,255,.08); border:1px solid transparent; vertical-align:middle}
+  @media (hover:hover){ .job:hover{border-color:rgba(124,92,255,.35); color:#fff} }
 
-  .dur{min-width:150px}
   .dur .t{font-size:14px; font-weight:500}
   .bar{height:4px; border-radius:4px; background:rgba(255,255,255,.06); margin-top:6px; overflow:hidden}
-  .bar i{display:block; height:100%; border-radius:4px; background:linear-gradient(90deg,var(--acc),var(--acc2)); transition:width .6s ease}
+  /* Dùng transform:scaleX thay cho width để không gây reflow bảng mỗi giây */
+  .bar i{display:block; width:100%; height:100%; border-radius:4px; background:linear-gradient(90deg,var(--acc),var(--acc2)); transform-origin:left center; transform:scaleX(0)}
   tr.off .bar i{background:var(--off)}
 
   .status{display:inline-flex; align-items:center; gap:7px; font-size:12px; font-weight:600; padding:5px 10px; border-radius:999px; background:rgba(100,116,139,.12); color:#94a3b8}
   .status .dot{width:7px; height:7px; border-radius:50%; background:var(--off)}
   tr.on .status{background:rgba(34,197,94,.1); color:#4ade80}
-  tr.on .status .dot{background:var(--ok); box-shadow:0 0 8px var(--ok)}
+  tr.on .status .dot{background:var(--ok)}
+
+  .pager{
+    display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;
+    padding:12px 16px; border-top:1px solid var(--line); background:rgba(255,255,255,.015); font-size:13px; color:var(--mute);
+  }
+  .pager-ctrl{display:flex; align-items:center; gap:6px; flex-wrap:wrap}
+  .pager button{
+    background:var(--panel2); color:var(--text); border:1px solid var(--line); border-radius:8px;
+    padding:6px 11px; font-size:12px; font-weight:500;
+  }
+  .pager button:hover:not(:disabled){border-color:rgba(124,92,255,.45)}
+  .pager button:disabled{opacity:.35; cursor:default}
+  .pager select{padding:5px 9px; border-radius:8px; font-size:12px; background:var(--panel2); cursor:pointer}
+  .pager-info{font-size:12px; color:var(--dim)}
 
   .empty{padding:48px 20px; text-align:center; color:var(--mute); font-size:14px}
   .foot{display:flex; justify-content:space-between; color:var(--dim); font-size:12px; margin-top:12px; flex-wrap:wrap; gap:8px}
 
   #toast{position:fixed; left:50%; bottom:28px; transform:translateX(-50%) translateY(20px); opacity:0; pointer-events:none;
          background:#1c2233; border:1px solid var(--line); color:var(--text); padding:10px 16px; border-radius:12px; font-size:13px;
-         box-shadow:0 12px 30px rgba(0,0,0,.4); transition:.25s}
+         box-shadow:0 12px 30px rgba(0,0,0,.4); transition:opacity .2s, transform .2s; will-change:transform,opacity}
   #toast.show{opacity:1; transform:translateX(-50%) translateY(0)}
 
   @media (max-width:820px){ .stats{grid-template-columns:repeat(2,1fr)} }
-  @media (max-width:480px){ .stat .v{font-size:21px} .wrap{padding:20px 12px 40px} }
+  @media (max-width:480px){ .stat .v{font-size:21px} .wrap{padding:20px 12px 40px} .pager{justify-content:center} }
 </style>
 </head>
 <body>
@@ -168,8 +206,8 @@
   </div>
 
   <div class="stats">
-    <div class="stat" style="--c:var(--ok)"><div class="k">Đang online</div><div class="v" id="onlineCount">0</div><div class="s">hoạt động trong <span id="winSec">150</span> giây qua</div></div>
-    <div class="stat" style="--c:var(--acc)"><div class="k">Tổng người dùng</div><div class="v" id="totalCount">0</div><div class="s" id="offlineSub">0 offline</div></div>
+    <div class="stat" style="--c:var(--ok)"><div class="k">Đang online</div><div class="v mono" id="onlineCount">0</div><div class="s">hoạt động trong <span id="winSec">150</span> giây qua</div></div>
+    <div class="stat" style="--c:var(--acc)"><div class="k">Tổng người dùng</div><div class="v mono" id="totalCount">0</div><div class="s" id="offlineSub">0 offline</div></div>
     <div class="stat" style="--c:var(--gold)"><div class="k">Dùng lâu nhất</div><div class="v mono" id="topTime">00:00:00</div><div class="s" id="topName">—</div></div>
     <div class="stat" style="--c:var(--acc2)"><div class="k">Tổng thời gian</div><div class="v mono" id="sumTime">00:00:00</div><div class="s">các phiên đang chạy</div></div>
   </div>
@@ -189,11 +227,35 @@
   <div class="tablebox">
     <div class="scroll">
       <table>
-        <thead><tr><th style="width:60px">#</th><th>Người dùng</th><th>Sea</th><th>JobId</th><th>Thời gian dùng</th><th>Trạng thái</th></tr></thead>
+        <thead>
+          <tr>
+            <th class="col-rank">#</th>
+            <th class="col-who">Người dùng</th>
+            <th class="col-sea">Sea</th>
+            <th class="col-job">JobId</th>
+            <th class="col-dur">Thời gian dùng</th>
+            <th class="col-st">Trạng thái</th>
+          </tr>
+        </thead>
         <tbody id="rows"></tbody>
       </table>
     </div>
     <div id="empty" class="empty hidden">Chưa có ai dùng script.</div>
+    <div id="pager" class="pager hidden">
+      <span class="pager-info" id="pageInfo">Hiển thị 0–0 / 0</span>
+      <div class="pager-ctrl">
+        <select id="pageSize" aria-label="Số dòng mỗi trang">
+          <option value="50" selected>50 / trang</option>
+          <option value="100">100 / trang</option>
+          <option value="200">200 / trang</option>
+        </select>
+        <button id="pgFirst" title="Trang đầu">«</button>
+        <button id="pgPrev">‹ Trước</button>
+        <span class="mono" id="pgLabel" style="padding:0 6px; font-size:12px">1 / 1</span>
+        <button id="pgNext">Sau ›</button>
+        <button id="pgLast" title="Trang cuối">»</button>
+      </div>
+    </div>
   </div>
   <div class="foot">
     <span>Đếm thời gian thực khi đang dùng script • Ngừng dùng tự reset về 00:00:00</span>
@@ -218,12 +280,12 @@ const firebaseConfig = {
 };
 // =========================================================================================================
 
-// Cửa sổ 150s bao trọn chu kỳ heartbeat + thời gian hop server / chuyển Sea / tải payload obf lớn (45s-120s),
-// đồng bộ với thời gian giữ phiên active trên dashboard obfuscator.
+// Cửa sổ 150s bao trọn chu kỳ heartbeat + thời gian hop server / chuyển Sea / tải payload obf lớn (45s-120s)
 const ONLINE_WINDOW_MS = 150000;
-const NEW_SESSION_GAP_MS = 210000; // khớp cửa sổ hop server 180s của script: nghỉ > 210s coi là phiên mới 00:00:00
+const NEW_SESSION_GAP_MS = 210000;
 const toMs = (t) => { t = Number(t) || 0; return t > 0 && t < 1e12 ? t * 1000 : t; };
 const dtf = new Intl.DateTimeFormat("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" });
+const tf = new Intl.DateTimeFormat("vi-VN", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
@@ -232,18 +294,79 @@ const db = getDatabase(app);
 const $ = (id) => document.getElementById(id);
 $("winSec").textContent = Math.round(ONLINE_WINDOW_MS / 1000);
 
-let sessions = {};
+// Cache DOM references một lần duy nhất thay vì gọi getElementById liên tục
+const dom = {
+  onlineCount: $("onlineCount"),
+  totalCount: $("totalCount"),
+  offlineSub: $("offlineSub"),
+  topTime: $("topTime"),
+  topName: $("topName"),
+  sumTime: $("sumTime"),
+  nAll: $("nAll"),
+  nOn: $("nOn"),
+  nOff: $("nOff"),
+  updated: $("updated"),
+  rows: $("rows"),
+  empty: $("empty"),
+  pager: $("pager"),
+  pageInfo: $("pageInfo"),
+  pgLabel: $("pgLabel"),
+  pgFirst: $("pgFirst"),
+  pgPrev: $("pgPrev"),
+  pgNext: $("pgNext"),
+  pgLast: $("pgLast"),
+  pageSize: $("pageSize"),
+  toast: $("toast")
+};
+
 let offset = 0;
 let offsetReady = false;
 let initialLoaded = false;
 let started = false;
 let filter = "all";
 let query = "";
+let page = 1;
+let pageSize = 50;
 let lastUpdate = 0;
-let renderQueued = false;
+let lastUpdateShown = 0;
+let dirty = true;         // đánh dấu dữ liệu/bộ lọc vừa thay đổi cần sắp xếp lại
+let rafId = 0;
+let lastRenderMs = 0;
 
-const rowCache = new Map();     // key -> { tr, r, subKey }
-const sessionState = new Map(); // key -> { prevLast, prevOnline, prevActive, forcedOff, liveSeenLocal, skew, rawStart, overrideStart, offSince, fallbackStart }
+// Lưu trữ bản ghi phẳng (zero-allocation mỗi nhịp render) + Pool tái sử dụng tối đa pageSize dòng DOM
+const recordMap = new Map(); // key -> record
+const records = [];          // mảng cố định chứa các record để sort tại chỗ không cấp phát bộ nhớ mới
+let filteredList = [];       // danh sách sau khi lọc cho phân trang tức thì
+const rowPool = [];          // pool cố định <= 200 phần tử <tr>
+const domTextCache = new WeakMap();
+
+/* ---------- Helpers ---------- */
+function setText(node, t) {
+  if (domTextCache.get(node) !== t) {
+    domTextCache.set(node, t);
+    node.textContent = t;
+  }
+}
+function fmt(ms) {
+  if (!(ms >= 0)) ms = 0;
+  const t = Math.floor(ms / 1000);
+  const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), s = t % 60;
+  return (h < 10 ? "0" + h : "" + h) + ":" + (m < 10 ? "0" + m : "" + m) + ":" + (s < 10 ? "0" + s : "" + s);
+}
+function fmtSea(sea) {
+  if (sea == null || sea === "" || sea === 0 || sea === "0") return "?";
+  const s = String(sea).trim();
+  return /^sea\b/i.test(s) ? s : "Sea " + s;
+}
+function hue(str) { let h = 0; for (let i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) >>> 0; return h % 360; }
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+function toast(t) {
+  const n = dom.toast;
+  n.textContent = t;
+  n.classList.add("show");
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => n.classList.remove("show"), 1600);
+}
 
 /* ---------- Auth ---------- */
 $("btnLogin").onclick = async () => {
@@ -263,36 +386,147 @@ onAuthStateChanged(auth, (user) => {
   if (user && !started) { started = true; startListening(); }
 });
 
-/* ---------- Toolbar ---------- */
-$("q").addEventListener("input", (e) => { query = e.target.value.trim().toLowerCase(); render(); });
-$("tabs").addEventListener("click", (e) => {
-  const b = e.target.closest("button"); if (!b) return;
-  filter = b.dataset.f;
-  [...$("tabs").children].forEach((x) => x.classList.toggle("active", x === b));
-  render();
+/* ---------- Toolbar & Pagination ---------- */
+let searchTimer = 0;
+$("q").addEventListener("input", (e) => {
+  clearTimeout(searchTimer);
+  const val = e.target.value.trim().toLowerCase();
+  searchTimer = setTimeout(() => {
+    if (query !== val) {
+      query = val;
+      page = 1;
+      dirty = true;
+      requestImmediateRender();
+    }
+  }, 80);
 });
 
-function scheduleRender() {
-  if (renderQueued) return;
-  renderQueued = true;
-  setTimeout(() => { renderQueued = false; render(); }, 120);
+$("tabs").addEventListener("click", (e) => {
+  const b = e.target.closest("button");
+  if (!b || filter === b.dataset.f) return;
+  filter = b.dataset.f;
+  page = 1;
+  dirty = true;
+  const btns = $("tabs").children;
+  for (let i = 0; i < btns.length; i++) btns[i].classList.toggle("active", btns[i] === b);
+  requestImmediateRender();
+});
+
+// Event delegation duy nhất cho toàn bộ nút copy JobId
+dom.rows.addEventListener("click", (e) => {
+  const jobEl = e.target.closest(".job");
+  if (!jobEl) return;
+  const v = jobEl.dataset.v || "";
+  if (navigator.clipboard && v) navigator.clipboard.writeText(v).then(() => toast("Đã copy JobId"));
+});
+
+dom.pageSize.addEventListener("change", () => {
+  pageSize = Number(dom.pageSize.value) || 50;
+  page = 1;
+  renderPageOnly();
+});
+dom.pgFirst.onclick = () => { if (page > 1) { page = 1; renderPageOnly(); } };
+dom.pgPrev.onclick = () => { if (page > 1) { page--; renderPageOnly(); } };
+dom.pgNext.onclick = () => {
+  const maxPage = Math.max(1, Math.ceil(filteredList.length / pageSize));
+  if (page < maxPage) { page++; renderPageOnly(); }
+};
+dom.pgLast.onclick = () => {
+  const maxPage = Math.max(1, Math.ceil(filteredList.length / pageSize));
+  if (page < maxPage) { page = maxPage; renderPageOnly(); }
+};
+
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && initialLoaded) {
+    dirty = true;
+    requestImmediateRender();
+  }
+});
+
+// Gộp hàng chục nhịp heartbeat/giây vào tối đa ~1 lần cập nhật giao diện mỗi giây (trừ thao tác bấm lọc/tìm kiếm của người dùng)
+function scheduleDataRender() {
+  dirty = true;
+  if (document.hidden || rafId) return;
+  const elapsed = performance.now() - lastRenderMs;
+  const delay = elapsed >= 900 ? 60 : Math.max(60, 950 - elapsed);
+  rafId = setTimeout(() => {
+    rafId = 0;
+    if (!document.hidden) requestAnimationFrame(render);
+  }, delay);
+}
+
+function requestImmediateRender() {
+  if (rafId) { clearTimeout(rafId); rafId = 0; }
+  requestAnimationFrame(render);
+}
+
+/* ---------- Data Sync O(1) ---------- */
+function updateCachedMeta(rec, x, last) {
+  const uname = x.username || "?";
+  if (rec.uname !== uname) {
+    rec.uname = uname;
+    rec.initial = uname.slice(0, 1).toUpperCase();
+    const h = hue(uname);
+    rec.avBg = `linear-gradient(135deg,hsl(${h} 70% 55%),hsl(${(h + 40) % 360} 70% 45%))`;
+    rec.metaDirty = true;
+  }
+  const seaLabel = fmtSea(x.sea);
+  if (rec.seaLabel !== seaLabel) {
+    rec.seaLabel = seaLabel;
+    rec.metaDirty = true;
+  }
+  const jid = x.jobId ? String(x.jobId) : "";
+  if (rec.jid !== jid) {
+    rec.jid = jid;
+    rec.metaDirty = true;
+  }
+  if (rec.metaDirty) {
+    rec.searchBlob = (uname + "\n" + seaLabel + "\n" + jid).toLowerCase();
+    rec.metaDirty = false;
+  }
+  const lastMin = (last / 60000) | 0;
+  if (rec.lastMin !== lastMin) {
+    rec.lastMin = lastMin;
+    rec.offLabel = last > 0 ? ("Đã ngừng • " + dtf.format(new Date(last))) : "Đã ngừng";
+  }
+}
+
+function removeSession(key) {
+  const rec = recordMap.get(key);
+  if (!rec) return;
+  recordMap.delete(key);
+  const idx = records.indexOf(rec);
+  if (idx !== -1) {
+    const tail = records.pop();
+    if (idx < records.length) records[idx] = tail;
+  }
+  lastUpdate = Date.now();
+  dirty = true;
 }
 
 function upsertSession(key, x) {
   if (!key || !x || typeof x !== "object") {
-    delete sessions[key];
-    sessionState.delete(key);
+    removeSession(key);
     return;
   }
   const localNow = Date.now();
   const now = localNow + offset;
   const last = toMs(x.lastSeen);
   const start = toMs(x.startedAt);
-  let st = sessionState.get(key);
+  let rec = recordMap.get(key);
 
-  if (!st) {
-    // Không chặn bởi cờ online:false / active:false cũ còn sót lại trên node Firebase nếu lastSeen vẫn còn mới
-    st = {
+  if (!rec) {
+    rec = {
+      key,
+      uname: "",
+      initial: "?",
+      avBg: "",
+      seaLabel: "?",
+      jid: "",
+      searchBlob: "",
+      metaDirty: true,
+      last,
+      start,
       prevLast: last,
       prevOnline: x.online,
       prevActive: x.active,
@@ -302,49 +536,72 @@ function upsertSession(key, x) {
       rawStart: start,
       overrideStart: 0,
       offSince: 0,
-      fallbackStart: 0
+      fallbackStart: 0,
+      on: false,
+      dur: 0,
+      rank: 0,
+      effectiveStart: 0,
+      startMin: -1,
+      onLabel: "Đang chạy",
+      lastMin: -1,
+      offLabel: "Đã ngừng"
     };
-    sessionState.set(key, st);
+    updateCachedMeta(rec, x, last);
+    recordMap.set(key, rec);
+    records.push(rec);
+    dirty = true;
   } else {
+    const prevUname = rec.uname, prevSea = rec.seaLabel, prevJid = rec.jid;
+    updateCachedMeta(rec, x, last);
+    if (rec.uname !== prevUname || rec.seaLabel !== prevSea || rec.jid !== prevJid) dirty = true;
+
     const explicitOffTransition =
-      last === st.prevLast &&
-      ((st.prevOnline === true && x.online === false) || (st.prevActive === true && x.active === false));
+      last === rec.prevLast &&
+      ((rec.prevOnline === true && x.online === false) || (rec.prevActive === true && x.active === false));
 
     if (last === 0 || explicitOffTransition) {
-      st.forcedOff = true;
-      st.liveSeenLocal = 0;
-      st.prevLast = last;
-      st.prevOnline = x.online;
-      st.prevActive = x.active;
-    } else if (last > 0 && last !== st.prevLast) {
-      // Có nhịp heartbeat mới gửi lên -> chắc chắn đang Online (bỏ qua mọi cờ online:false / active:false cũ còn sót)
-      const wasLongOffline = st.offSince > 0 && (now - st.offSince >= NEW_SESSION_GAP_MS);
-      st.prevLast = last;
-      st.prevOnline = x.online;
-      st.prevActive = x.active;
-      st.forcedOff = false;
-      st.liveSeenLocal = localNow;
-      if (offsetReady) st.skew = now - last;
-      st.offSince = 0;
-      if (start > 0 && start !== st.rawStart) {
-        st.rawStart = start;
-        st.overrideStart = 0;
+      if (!rec.forcedOff) dirty = true;
+      rec.forcedOff = true;
+      rec.liveSeenLocal = 0;
+      rec.prevLast = last;
+      rec.prevOnline = x.online;
+      rec.prevActive = x.active;
+    } else if (last > 0 && last !== rec.prevLast) {
+      const wasLongOffline = rec.offSince > 0 && (now - rec.offSince >= NEW_SESSION_GAP_MS);
+      if (rec.forcedOff || !rec.on || wasLongOffline) dirty = true;
+      rec.prevLast = last;
+      rec.prevOnline = x.online;
+      rec.prevActive = x.active;
+      rec.forcedOff = false;
+      rec.liveSeenLocal = localNow;
+      if (offsetReady) rec.skew = now - last;
+      rec.offSince = 0;
+      if (start > 0 && start !== rec.rawStart) {
+        rec.rawStart = start;
+        rec.overrideStart = 0;
+        dirty = true;
       } else if (wasLongOffline) {
-        st.overrideStart = now;
-        st.fallbackStart = now;
+        rec.overrideStart = now;
+        rec.fallbackStart = now;
+        dirty = true;
       }
     } else {
-      st.prevOnline = x.online;
-      st.prevActive = x.active;
-      if (x.online === true || x.active === true) st.forcedOff = false;
-      if (start > 0 && start !== st.rawStart) {
-        st.rawStart = start;
-        st.overrideStart = 0;
+      rec.prevOnline = x.online;
+      rec.prevActive = x.active;
+      if ((x.online === true || x.active === true) && rec.forcedOff) {
+        rec.forcedOff = false;
+        dirty = true;
+      }
+      if (start > 0 && start !== rec.rawStart) {
+        rec.rawStart = start;
+        rec.overrideStart = 0;
+        dirty = true;
       }
     }
+    rec.last = last;
+    rec.start = start;
   }
 
-  sessions[key] = x;
   lastUpdate = localNow;
 }
 
@@ -352,241 +609,267 @@ function startListening() {
   onValue(ref(db, ".info/serverTimeOffset"), (s) => {
     offset = Number(s.val()) || 0;
     offsetReady = true;
-    scheduleRender();
+    scheduleDataRender();
   });
 
   const sessionsRef = ref(db, "sessions");
 
-  // Lắng nghe từng user thay đổi O(1) thay vì clone lại toàn bộ 2240+ user mỗi nhịp heartbeat
   onChildAdded(sessionsRef, (s) => {
     upsertSession(s.key, s.val());
-    if (initialLoaded) scheduleRender();
+    if (initialLoaded) scheduleDataRender();
   }, (err) => {
-    $("empty").classList.remove("hidden");
-    $("empty").textContent = "Không đọc được dữ liệu: " + err.code;
+    dom.empty.classList.remove("hidden");
+    dom.empty.textContent = "Không đọc được dữ liệu: " + err.code;
   });
 
   onChildChanged(sessionsRef, (s) => {
     upsertSession(s.key, s.val());
-    scheduleRender();
+    if (initialLoaded) scheduleDataRender();
   });
 
   onChildRemoved(sessionsRef, (s) => {
-    delete sessions[s.key];
-    sessionState.delete(s.key);
-    const cached = rowCache.get(s.key);
-    if (cached) { cached.tr.remove(); rowCache.delete(s.key); }
-    lastUpdate = Date.now();
-    scheduleRender();
+    removeSession(s.key);
+    if (initialLoaded) scheduleDataRender();
   });
 
-  // Đánh dấu hoàn tất tải danh sách ban đầu (chạy ngay sau loạt onChildAdded đầu tiên)
   onValue(sessionsRef, (s) => {
-    if (!s.exists()) sessions = {};
+    if (!s.exists()) {
+      recordMap.clear();
+      records.length = 0;
+    }
     initialLoaded = true;
     lastUpdate = Date.now();
-    scheduleRender();
+    dirty = true;
+    requestImmediateRender();
   }, (err) => {
-    $("empty").classList.remove("hidden");
-    $("empty").textContent = "Không đọc được dữ liệu: " + err.code;
+    dom.empty.classList.remove("hidden");
+    dom.empty.textContent = "Không đọc được dữ liệu: " + err.code;
   }, { onlyOnce: true });
 
-  setInterval(render, 1000); // cập nhật đồng hồ mỗi giây, mượt trên cả điện thoại với 2200+ người dùng
+  // Nhịp đồng hồ 1s duy nhất: bỏ qua hoàn toàn khi tab đang ẩn để không tốn pin/CPU
+  setInterval(() => {
+    if (!document.hidden && initialLoaded && !rafId) {
+      requestAnimationFrame(render);
+    }
+  }, 1000);
 }
 
-/* ---------- Helpers ---------- */
-function fmt(ms) {
-  if (!(ms >= 0)) ms = 0;
-  const t = Math.floor(ms / 1000);
-  const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), s = t % 60;
-  return String(h).padStart(2, "0") + ":" + String(m).padStart(2, "0") + ":" + String(s).padStart(2, "0");
-}
-function fmtSea(sea) {
-  if (sea == null || sea === "" || sea === 0 || sea === "0") return "?";
-  const s = String(sea).trim();
-  return /^sea\b/i.test(s) ? s : "Sea " + s;
-}
-function hue(str) { let h = 0; for (const c of str) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h % 360; }
-function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
-function toast(t) { const n = $("toast"); n.textContent = t; n.classList.add("show"); clearTimeout(toast._t); toast._t = setTimeout(() => n.classList.remove("show"), 1600); }
-
-function createRow(key) {
+/* ---------- DOM Row Pool (chỉ giữ đúng số dòng của 1 trang, tối đa 50-200 dòng thay vì 2500+ dòng) ---------- */
+function createPoolRow() {
   const tr = document.createElement("tr");
-  const r = {};
-  const td0 = el("td"); r.rank = el("div", "rank"); td0.appendChild(r.rank);
-  const td1 = el("td"); const who = el("div", "who"); r.av = el("div", "av");
-  const nm = el("div"); r.name = el("div", "name"); r.sub = el("div", "sub");
-  nm.append(r.name, r.sub); who.append(r.av, nm); td1.appendChild(who);
-  const td2 = el("td"); r.sea = el("span", "badge"); td2.appendChild(r.sea);
-  const td3 = el("td"); r.job = el("span", "job mono"); r.job.title = "Bấm để copy JobId";
-  r.job.onclick = () => {
-    const v = r.job.dataset.v || "";
-    if (navigator.clipboard && v) navigator.clipboard.writeText(v).then(() => toast("Đã copy JobId"));
-  };
-  td3.appendChild(r.job);
-  const td4 = el("td", "dur"); r.time = el("div", "t mono"); const bar = el("div", "bar"); r.bar = el("i"); bar.appendChild(r.bar); td4.append(r.time, bar);
-  const td5 = el("td"); r.status = el("span", "status"); r.statusText = document.createTextNode("");
-  r.status.append(el("span", "dot"), r.statusText); td5.appendChild(r.status);
+  const td0 = el("td", "col-rank"); const rank = el("div", "rank"); td0.appendChild(rank);
+  const td1 = el("td", "col-who"); const who = el("div", "who"); const av = el("div", "av");
+  const nm = el("div", "who-txt"); const name = el("div", "name"); const sub = el("div", "sub");
+  nm.append(name, sub); who.append(av, nm); td1.appendChild(who);
+  const td2 = el("td", "col-sea"); const sea = el("span", "badge"); td2.appendChild(sea);
+  const td3 = el("td", "col-job"); const job = el("span", "job mono"); job.title = "Bấm để copy JobId"; td3.appendChild(job);
+  const td4 = el("td", "dur col-dur"); const time = el("div", "t mono"); const bar = el("div", "bar"); const barFill = el("i");
+  bar.appendChild(barFill); td4.append(time, bar);
+  const td5 = el("td", "col-st"); const status = el("span", "status"); const statusText = document.createTextNode("");
+  status.append(el("span", "dot"), statusText); td5.appendChild(status);
   tr.append(td0, td1, td2, td3, td4, td5);
-  return { tr, r, key, subKey: "" };
+  return {
+    tr, rank, av, name, sub, sea, job, time, barFill, statusText,
+    cls: "", avKey: "", jobVal: "", scaleStr: ""
+  };
 }
-function setText(node, t) { if (node.textContent !== t) node.textContent = t; }
 
-/* ---------- Render ---------- */
-function render() {
-  const localNow = Date.now();
-  const now = localNow + offset;
-  const all = [];
+function ensurePoolSize(needed) {
+  if (rowPool.length >= needed) return;
+  const frag = document.createDocumentFragment();
+  while (rowPool.length < needed) {
+    const slot = createPoolRow();
+    rowPool.push(slot);
+    frag.appendChild(slot.tr);
+  }
+  dom.rows.appendChild(frag);
+}
 
-  for (const key in sessions) {
-    const x = sessions[key];
-    if (!x || typeof x !== "object") continue;
-    const last = toMs(x.lastSeen);
-    const start = toMs(x.startedAt);
-    let st = sessionState.get(key);
-    if (!st) {
-      st = {
-        prevLast: last,
-        prevOnline: x.online,
-        prevActive: x.active,
-        forcedOff: last === 0,
-        liveSeenLocal: 0,
-        skew: null,
-        rawStart: start,
-        overrideStart: 0,
-        offSince: 0,
-        fallbackStart: 0
-      };
-      sessionState.set(key, st);
+let currentMaxDur = 0;
+
+function renderPageOnly() {
+  const totalFiltered = filteredList.length;
+  const maxPage = Math.max(1, Math.ceil(totalFiltered / pageSize));
+  if (page > maxPage) page = maxPage;
+  if (page < 1) page = 1;
+
+  const startIdx = (page - 1) * pageSize;
+  const endIdx = Math.min(totalFiltered, startIdx + pageSize);
+  const count = endIdx - startIdx;
+
+  ensurePoolSize(count);
+
+  for (let i = 0; i < count; i++) {
+    const rec = filteredList[startIdx + i];
+    const slot = rowPool[i];
+    const on = rec.on;
+    const rank = rec.rank;
+
+    const cls = (on ? "on" : "off") + (on && rank <= 3 ? " r" + rank : "");
+    if (slot.cls !== cls) {
+      slot.cls = cls;
+      slot.tr.className = cls;
     }
 
+    setText(slot.rank, String(rank));
+    setText(slot.name, rec.uname);
+
+    if (slot.avKey !== rec.uname) {
+      slot.avKey = rec.uname;
+      setText(slot.av, rec.initial);
+      slot.av.style.background = rec.avBg;
+    }
+
+    setText(slot.sub, on ? rec.onLabel : rec.offLabel);
+    setText(slot.sea, rec.seaLabel);
+
+    if (slot.jobVal !== rec.jid) {
+      slot.jobVal = rec.jid;
+      slot.job.dataset.v = rec.jid;
+    }
+    setText(slot.job, rec.jid || "?");
+    setText(slot.time, on ? fmt(rec.dur) : "00:00:00");
+
+    const ratio = (on && currentMaxDur > 0) ? Math.max(0.02, Math.min(1, rec.dur / currentMaxDur)) : 0;
+    const scaleStr = ratio === 0 ? "scaleX(0)" : `scaleX(${ratio.toFixed(3)})`;
+    if (slot.scaleStr !== scaleStr) {
+      slot.scaleStr = scaleStr;
+      slot.barFill.style.transform = scaleStr;
+    }
+
+    setText(slot.statusText, on ? "Online" : "Offline");
+  }
+
+  // Ẩn các slot dư trong pool (không xóa/chèn DOM)
+  for (let i = count; i < rowPool.length; i++) {
+    const slot = rowPool[i];
+    if (slot.cls !== "hidden") {
+      slot.cls = "hidden";
+      slot.tr.className = "hidden";
+    }
+  }
+
+  dom.empty.classList.toggle("hidden", totalFiltered > 0);
+  if (!totalFiltered) {
+    setText(dom.empty, records.length ? "Không có kết quả phù hợp." : "Chưa có ai dùng script.");
+  }
+
+  const showPager = totalFiltered > pageSize;
+  dom.pager.classList.toggle("hidden", !showPager);
+  if (showPager) {
+    setText(dom.pageInfo, `Hiển thị ${startIdx + 1}–${endIdx} / ${totalFiltered}`);
+    setText(dom.pgLabel, `${page} / ${maxPage}`);
+    dom.pgFirst.disabled = page <= 1;
+    dom.pgPrev.disabled = page <= 1;
+    dom.pgNext.disabled = page >= maxPage;
+    dom.pgLast.disabled = page >= maxPage;
+  }
+}
+
+/* ---------- Main Render ---------- */
+function render() {
+  lastRenderMs = performance.now();
+  const localNow = Date.now();
+  const now = localNow + offset;
+
+  let online = 0;
+  let sum = 0;
+  let orderChanged = dirty;
+
+  for (let i = 0, len = records.length; i < len; i++) {
+    const rec = records[i];
+    const last = rec.last;
+    const start = rec.start;
+
     const agoTs = last > 0 ? (now - last) : Infinity;
-    const agoLive = st.liveSeenLocal > 0 ? (localNow - st.liveSeenLocal) : Infinity;
+    const agoLive = rec.liveSeenLocal > 0 ? (localNow - rec.liveSeenLocal) : Infinity;
     const onByTs = last > 0 && agoTs >= -180000 && agoTs < ONLINE_WINDOW_MS;
-    const onByLive = st.liveSeenLocal > 0 && agoLive >= 0 && agoLive < ONLINE_WINDOW_MS;
-    const on = !st.forcedOff && (onByTs || onByLive);
+    const onByLive = rec.liveSeenLocal > 0 && agoLive >= 0 && agoLive < ONLINE_WINDOW_MS;
+    const on = !rec.forcedOff && (onByTs || onByLive);
+
+    if (rec.on !== on) {
+      rec.on = on;
+      orderChanged = true;
+    }
 
     if (!on) {
-      if (offsetReady && st.offSince === 0) st.offSince = now;
-      all.push({ key, x, on: false, dur: 0, last, effectiveStart: 0 });
+      if (offsetReady && rec.offSince === 0) rec.offSince = now;
+      rec.dur = 0;
+      rec.effectiveStart = 0;
       continue;
     }
 
-    st.offSince = 0;
+    rec.offSince = 0;
     let effectiveStart = 0;
-    if (st.overrideStart > 0) {
-      effectiveStart = st.overrideStart;
+    if (rec.overrideStart > 0) {
+      effectiveStart = rec.overrideStart;
     } else if (start > 0) {
-      effectiveStart = (st.skew !== null && (Math.abs(st.skew) > 15000 || start > now)) ? (start + st.skew) : start;
+      effectiveStart = (rec.skew !== null && (Math.abs(rec.skew) > 15000 || start > now)) ? (start + rec.skew) : start;
       if (effectiveStart > now) {
         effectiveStart = last >= start ? (now - (last - start)) : now;
       }
     } else {
-      if (!st.fallbackStart) st.fallbackStart = (last > 0 && agoTs >= 0 && agoTs < ONLINE_WINDOW_MS) ? last : now;
-      effectiveStart = st.fallbackStart;
+      if (!rec.fallbackStart) rec.fallbackStart = (last > 0 && agoTs >= 0 && agoTs < ONLINE_WINDOW_MS) ? last : now;
+      effectiveStart = rec.fallbackStart;
     }
 
-    const dur = Math.max(0, now - effectiveStart);
-    all.push({ key, x, on: true, dur, last, effectiveStart });
+    if (rec.effectiveStart !== effectiveStart) {
+      rec.effectiveStart = effectiveStart;
+      const startMin = (effectiveStart / 60000) | 0;
+      if (rec.startMin !== startMin) {
+        rec.startMin = startMin;
+        rec.onLabel = effectiveStart > 0 ? ("Bắt đầu " + dtf.format(new Date(effectiveStart))) : "Đang chạy";
+      }
+      orderChanged = true;
+    }
+
+    const dur = now > effectiveStart ? (now - effectiveStart) : 0;
+    rec.dur = dur;
+    online++;
+    sum += dur;
   }
 
-  // Người đang online xếp trên theo thời gian dùng lâu nhất; người ngừng dùng (00:00:00) xếp cố định bên dưới.
-  all.sort((a, b) =>
-    (Number(b.on) - Number(a.on)) ||
-    (Math.floor(b.dur / 1000) - Math.floor(a.dur / 1000)) ||
-    (a.key < b.key ? -1 : a.key > b.key ? 1 : 0)
-  );
+  // Chỉ sort & lọc lại mảng khi thực sự có người vào/ra, đổi mốc thời gian, hoặc đổi tab/từ khóa tìm kiếm
+  if (orderChanged) {
+    dirty = false;
+    records.sort((a, b) =>
+      (Number(b.on) - Number(a.on)) ||
+      (a.on ? (a.effectiveStart - b.effectiveStart) : 0) ||
+      (a.key < b.key ? -1 : a.key > b.key ? 1 : 0)
+    );
 
-  let online = 0;
-  let sum = 0;
-  let topActive = null;
-  for (let i = 0; i < all.length; i++) {
-    const it = all[i];
-    it.rank = i + 1;
-    if (it.on) {
-      online++;
-      sum += it.dur;
-      if (!topActive) topActive = it;
-    }
-  }
-  const maxDur = topActive ? topActive.dur : 0;
-
-  setText($("onlineCount"), String(online));
-  setText($("totalCount"), String(all.length));
-  setText($("offlineSub"), (all.length - online) + " offline");
-  setText($("topTime"), fmt(maxDur));
-  setText($("topName"), topActive ? (topActive.x.username || "?") : "—");
-  setText($("sumTime"), fmt(sum));
-  setText($("nAll"), String(all.length));
-  setText($("nOn"), String(online));
-  setText($("nOff"), String(all.length - online));
-  if (lastUpdate) setText($("updated"), "Dữ liệu cập nhật lúc " + new Date(lastUpdate).toLocaleTimeString("vi-VN"));
-
-  const list = all.filter((i) => {
-    if (filter === "on" && !i.on) return false;
-    if (filter === "off" && i.on) return false;
-    if (!query) return true;
-    const x = i.x;
-    const seaLabel = fmtSea(x.sea);
-    return [x.username, seaLabel, x.jobId].some((v) => v && String(v).toLowerCase().includes(query));
-  });
-
-  const tbody = $("rows");
-  const seen = new Set();
-  for (let idx = 0; idx < list.length; idx++) {
-    const { key, x, on, dur, rank, last, effectiveStart } = list[idx];
-    seen.add(key);
-    let row = rowCache.get(key);
-    if (!row) { row = createRow(key); rowCache.set(key, row); }
-    const { tr, r } = row;
-
-    const cls = (on ? "on" : "off") + (on && rank <= 3 ? " r" + rank : "");
-    if (tr.className !== cls) tr.className = cls;
-    setText(r.rank, String(rank));
-    const uname = x.username || "?";
-    setText(r.name, uname);
-    if (r.av.dataset.n !== uname) {
-      r.av.dataset.n = uname;
-      r.av.textContent = uname.slice(0, 1).toUpperCase();
-      const h = hue(uname);
-      r.av.style.background = `linear-gradient(135deg,hsl(${h} 70% 55%),hsl(${(h + 40) % 360} 70% 45%))`;
-    }
-
-    const sk = on ? ("1:" + Math.floor(effectiveStart / 60000)) : ("0:" + Math.floor(last / 60000));
-    if (row.subKey !== sk) {
-      row.subKey = sk;
-      setText(
-        r.sub,
-        on
-          ? (effectiveStart ? "Bắt đầu " + dtf.format(new Date(effectiveStart)) : "Đang chạy")
-          : (last ? "Đã ngừng • " + dtf.format(new Date(last)) : "Đã ngừng")
-      );
-    }
-
-    setText(r.sea, fmtSea(x.sea));
-    const jid = x.jobId || "";
-    if (r.job.dataset.v !== jid) r.job.dataset.v = jid;
-    setText(r.job, jid || "?");
-    setText(r.time, fmt(dur));
-    const w = (on && maxDur > 0 ? Math.max(2, (dur / maxDur) * 100) : 0).toFixed(1) + "%";
-    if (r.bar.style.width !== w) r.bar.style.width = w;
-    setText(r.statusText, on ? "Online" : "Offline");
-
-    // Chỉ di chuyển DOM khi vị trí thực sự thay đổi
-    if (tbody.children[idx] !== tr) tbody.insertBefore(tr, tbody.children[idx] || null);
-  }
-
-  // Gỡ các dòng không còn hiển thị
-  for (const [key, row] of rowCache) {
-    if (!seen.has(key)) {
-      row.tr.remove();
-      if (!(key in sessions)) rowCache.delete(key);
+    filteredList.length = 0;
+    for (let i = 0, len = records.length; i < len; i++) {
+      const rec = records[i];
+      rec.rank = i + 1;
+      if (filter === "on" && !rec.on) continue;
+      if (filter === "off" && rec.on) continue;
+      if (query && !rec.searchBlob.includes(query)) continue;
+      filteredList.push(rec);
     }
   }
 
-  const emptyEl = $("empty");
-  emptyEl.classList.toggle("hidden", list.length > 0);
-  if (!list.length) emptyEl.textContent = all.length ? "Không có kết quả phù hợp." : "Chưa có ai dùng script.";
+  const topActive = (records.length > 0 && records[0].on) ? records[0] : null;
+  currentMaxDur = topActive ? topActive.dur : 0;
+
+  const total = records.length;
+  const offline = total - online;
+  setText(dom.onlineCount, String(online));
+  setText(dom.totalCount, String(total));
+  setText(dom.offlineSub, offline + " offline");
+  setText(dom.topTime, fmt(currentMaxDur));
+  setText(dom.topName, topActive ? topActive.uname : "—");
+  setText(dom.sumTime, fmt(sum));
+  setText(dom.nAll, String(total));
+  setText(dom.nOn, String(online));
+  setText(dom.nOff, String(offline));
+
+  if (lastUpdate && lastUpdate !== lastUpdateShown) {
+    lastUpdateShown = lastUpdate;
+    setText(dom.updated, "Dữ liệu cập nhật lúc " + tf.format(new Date(lastUpdate)));
+  }
+
+  renderPageOnly();
 }
 </script>
 </body>
