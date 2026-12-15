@@ -171,6 +171,19 @@
 
   @media (max-width:820px){ .stats{grid-template-columns:repeat(2,1fr)} }
   @media (max-width:480px){ .stat .v{font-size:21px} .wrap{padding:20px 12px 40px} .pager{justify-content:center} }
+  .nav{margin:0 0 18px}
+  .nav button{display:inline-flex; align-items:center; gap:7px}
+  .keybox{display:flex; gap:10px; flex-wrap:wrap; align-items:center; background:var(--panel); border:1px solid var(--line); border-radius:var(--radius); padding:14px 16px; margin-bottom:14px}
+  .keybox input{margin:0; flex:1; min-width:180px}
+  .keybox .btn{width:auto; margin:0; padding:11px 20px}
+  .chip{display:inline-flex; align-items:center; gap:6px; padding:4px 10px; border-radius:999px; font-size:12px; font-weight:600; border:1px solid transparent}
+  .chip.vn{background:rgba(239,68,68,.1); color:#fca5a5; border-color:rgba(239,68,68,.25)}
+  .chip.intl{background:rgba(34,211,238,.1); color:var(--acc2); border-color:rgba(34,211,238,.2)}
+  .chip.live{background:rgba(34,197,94,.1); color:#4ade80}
+  .chip.dead{background:rgba(100,116,139,.12); color:#94a3b8}
+  #evRows tr.fresh{animation:flash 2.5s ease-out}
+  @keyframes flash{from{background:rgba(124,92,255,.28)}}
+  #notifyMsg{color:var(--danger); font-size:13px; margin:0 0 12px; min-height:0}
 </style>
 </head>
 <body>
@@ -205,6 +218,12 @@
     </div>
   </div>
 
+  <div class="tabs nav" id="nav">
+    <button data-v="users" class="active">Người dùng</button>
+    <button data-v="notify">Notify Get Key<span class="n" id="nEv">0</span></button>
+  </div>
+
+  <div id="viewUsers">
   <div class="stats">
     <div class="stat" style="--c:var(--ok)"><div class="k">Đang online</div><div class="v mono" id="onlineCount">0</div><div class="s">hoạt động trong <span id="winSec">150</span> giây qua</div></div>
     <div class="stat" style="--c:var(--acc)"><div class="k">Tổng người dùng</div><div class="v mono" id="totalCount">0</div><div class="s" id="offlineSub">0 offline</div></div>
@@ -260,6 +279,35 @@
   <div class="foot">
     <span>Đếm thời gian thực khi đang dùng script • Ngừng dùng tự reset về 00:00:00</span>
     <span id="updated"></span>
+  </div>
+  </div>
+
+  <!-- ===== NOTIFY GET KEY ===== -->
+  <div id="viewNotify" class="hidden">
+    <div class="stats">
+      <div class="stat" style="--c:var(--acc)"><div class="k">Tổng lượt Get Key</div><div class="v mono" id="evTotal">0</div><div class="s">trong 7 ngày gần nhất</div></div>
+      <div class="stat" style="--c:#ef4444"><div class="k">Việt Nam</div><div class="v mono" id="evVN">0</div><div class="s">qua Link4M</div></div>
+      <div class="stat" style="--c:var(--acc2)"><div class="k">Nước ngoài</div><div class="v mono" id="evIntl">0</div><div class="s">qua LootLabs</div></div>
+      <div class="stat" style="--c:var(--ok)"><div class="k">Key còn hiệu lực</div><div class="v mono" id="evLive">0</div><div class="s">chưa hết hạn</div></div>
+    </div>
+
+    <div class="keybox" id="unlockBox">
+      <input id="adminPw" type="password" placeholder="Mật khẩu admin của Worker" autocomplete="off">
+      <button class="btn" id="btnUnlock">Mở khóa</button>
+    </div>
+    <div id="notifyMsg"></div>
+
+    <div class="tablebox">
+      <div class="scroll">
+        <table style="min-width:760px">
+          <colgroup><col style="width:56px"><col style="width:190px"><col style="width:120px"><col style="width:180px"><col style="width:180px"><col></colgroup>
+          <thead><tr><th>#</th><th>Khu vực IP</th><th>Nguồn</th><th>Thời gian Get Key</th><th>Thời gian còn lại</th><th>Hết hạn lúc</th></tr></thead>
+          <tbody id="evRows"></tbody>
+        </table>
+      </div>
+      <div id="evEmpty" class="empty">Chưa có lượt Get Key nào.</div>
+    </div>
+    <div class="foot"><span>Tự làm mới mỗi 60 giây khi đang mở tab này • Chỉ lưu khu vực IP, không lưu địa chỉ IP</span><span id="evUpdated"></span></div>
   </div>
 </div>
 
@@ -871,6 +919,112 @@ function render() {
 
   renderPageOnly();
 }
+</script>
+<script>
+(function () {
+  var WORKER_URL = "https://getkey.sushub.workers.dev";
+  var $ = function (id) { return document.getElementById(id); };
+  var events = [], seen = null, timer = null, tick = null;
+
+  function two(n) { return String(n).padStart(2, "0"); }
+  function fmtLeft(sec) { return two(Math.floor(sec / 3600)) + ":" + two(Math.floor(sec % 3600 / 60)) + ":" + two(sec % 60); }
+  function fmtTime(sec) {
+    var d = new Date(sec * 1000);
+    return two(d.getHours()) + ":" + two(d.getMinutes()) + ":" + two(d.getSeconds()) + " " + two(d.getDate()) + "/" + two(d.getMonth() + 1) + "/" + d.getFullYear();
+  }
+  function note(msg) {
+    var t = $("toast"); t.textContent = msg; t.classList.add("show");
+    clearTimeout(note.h); note.h = setTimeout(function () { t.classList.remove("show"); }, 3500);
+  }
+
+  function render(fresh) {
+    var now = Math.floor(Date.now() / 1000), vn = 0, intl = 0, live = 0, html = "";
+    events.forEach(function (e, i) {
+      var isVN = e.c === "VN";
+      if (isVN) vn++; else intl++;
+      var left = e.e - now, alive = left > 0;
+      if (alive) live++;
+      html += '<tr class="' + (fresh && fresh[e.id] ? "fresh" : "") + '">' +
+        '<td class="mono">' + (i + 1) + '</td>' +
+        '<td><span class="chip ' + (isVN ? "vn" : "intl") + '">' + (isVN ? "Việt Nam" : "Nước ngoài") + ' · ' + (e.c || "??") + '</span></td>' +
+        '<td>' + (e.s === "vn" ? "Link4M" : "LootLabs") + '</td>' +
+        '<td class="mono">' + fmtTime(e.t) + '</td>' +
+        '<td><span class="chip ' + (alive ? "live" : "dead") + ' mono" data-exp="' + e.e + '">' + (alive ? fmtLeft(left) : "Hết hạn") + '</span></td>' +
+        '<td class="mono">' + fmtTime(e.e) + '</td></tr>';
+    });
+    $("evRows").innerHTML = html;
+    $("evEmpty").classList.toggle("hidden", events.length > 0);
+    $("evTotal").textContent = events.length;
+    $("evVN").textContent = vn;
+    $("evIntl").textContent = intl;
+    $("evLive").textContent = live;
+    $("nEv").textContent = events.length;
+  }
+
+  function tickLeft() {
+    var now = Math.floor(Date.now() / 1000), live = 0;
+    document.querySelectorAll("#evRows [data-exp]").forEach(function (el) {
+      var left = Number(el.dataset.exp) - now;
+      if (left > 0) { live++; el.textContent = fmtLeft(left); }
+      else if (el.classList.contains("live")) { el.className = "chip dead mono"; el.textContent = "Hết hạn"; }
+    });
+    $("evLive").textContent = live;
+  }
+
+  async function load() {
+    var pw = sessionStorage.getItem("adminPw");
+    if (!pw) return;
+    try {
+      var r = await fetch(WORKER_URL + "/events", { headers: { "x-admin-password": pw } });
+      if (r.status === 401) {
+        sessionStorage.removeItem("adminPw");
+        $("unlockBox").classList.remove("hidden");
+        $("notifyMsg").textContent = "Sai mật khẩu admin.";
+        return;
+      }
+      var data = await r.json();
+      if (data.error === "no_kv") { $("notifyMsg").textContent = "Worker chưa gắn KV tên KEYS nên chưa ghi được nhật ký."; return; }
+      $("notifyMsg").textContent = "";
+      $("unlockBox").classList.add("hidden");
+      events = data.events || [];
+      var fresh = {};
+      if (seen) {
+        var added = events.filter(function (e) { return !seen[e.id]; });
+        added.forEach(function (e) { fresh[e.id] = true; });
+        if (added.length) note("Có " + added.length + " lượt Get Key mới (" + (added[0].c === "VN" ? "Việt Nam" : "Nước ngoài") + ")");
+      }
+      seen = {}; events.forEach(function (e) { seen[e.id] = true; });
+      render(fresh);
+      $("evUpdated").textContent = "Cập nhật lúc " + new Date().toLocaleTimeString("vi-VN");
+    } catch (err) {
+      $("notifyMsg").textContent = "Không kết nối được tới Worker.";
+    }
+  }
+
+  function start() {
+    load();
+    clearInterval(timer); clearInterval(tick);
+    timer = setInterval(function () { if (!document.hidden) load(); }, 60000);
+    tick = setInterval(function () { if (!document.hidden) tickLeft(); }, 1000);
+  }
+  function stop() { clearInterval(timer); clearInterval(tick); }
+
+  $("nav").addEventListener("click", function (e) {
+    var b = e.target.closest("button"); if (!b) return;
+    var v = b.dataset.v;
+    Array.prototype.forEach.call($("nav").children, function (x) { x.classList.toggle("active", x === b); });
+    $("viewUsers").classList.toggle("hidden", v !== "users");
+    $("viewNotify").classList.toggle("hidden", v !== "notify");
+    if (v === "notify") start(); else stop();
+  });
+
+  $("btnUnlock").addEventListener("click", function () {
+    var pw = $("adminPw").value.trim(); if (!pw) return;
+    sessionStorage.setItem("adminPw", pw); $("adminPw").value = ""; load();
+  });
+  $("adminPw").addEventListener("keydown", function (e) { if (e.key === "Enter") $("btnUnlock").click(); });
+  if (sessionStorage.getItem("adminPw")) $("unlockBox").classList.add("hidden");
+})();
 </script>
 </body>
 </html>
