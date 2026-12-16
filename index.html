@@ -940,14 +940,14 @@ function render() {
   function render(fresh) {
     var now = Math.floor(Date.now() / 1000), vn = 0, intl = 0, live = 0, html = "";
     events.forEach(function (e, i) {
-      var isVN = e.c === "VN";
-      if (isVN) vn++; else intl++;
+      var isVN = e.c === "VN", isAdmin = e.s === "admin";
+      if (!isAdmin) { if (isVN) vn++; else intl++; }
       var left = e.e - now, alive = left > 0;
       if (alive) live++;
       html += '<tr class="' + (fresh && fresh[e.id] ? "fresh" : "") + '">' +
         '<td class="mono">' + (i + 1) + '</td>' +
-        '<td><span class="chip ' + (isVN ? "vn" : "intl") + '">' + (isVN ? "Việt Nam" : "Nước ngoài") + ' · ' + (e.c || "??") + '</span></td>' +
-        '<td>' + (e.s === "vn" ? "Link4M" : "LootLabs") + '</td>' +
+        '<td>' + (isAdmin ? '<span class="chip live">Admin tạo</span>' : '<span class="chip ' + (isVN ? "vn" : "intl") + '">' + (isVN ? "Việt Nam" : "Nước ngoài") + ' · ' + (e.c || "??") + '</span>') + '</td>' +
+        '<td>' + (isAdmin ? "Admin" : e.s === "vn" ? "Link4M" : "LootLabs") + '</td>' +
         '<td class="mono">' + fmtTime(e.t) + '</td>' +
         '<td><span class="chip ' + (alive ? "live" : "dead") + ' mono" data-exp="' + e.e + '">' + (alive ? fmtLeft(left) : "Hết hạn") + '</span></td>' +
         '<td class="mono">' + fmtTime(e.e) + '</td></tr>';
